@@ -136,10 +136,10 @@ func Fragment(key []byte, passphrase bool) string {
 
 // Link holds the parts of a secret link.
 type Link struct {
-	Base       string // scheme://host[/prefix]
-	ID         string
-	Key        []byte
-	Passphrase bool
+	Base      string // scheme://host[/prefix]
+	ID        string
+	Key       []byte
+	Protected bool // passphrase-protected: the fragment ends in ".p"
 }
 
 // ParseLink parses https://host/s/<id>#<key>[.p].
@@ -163,10 +163,10 @@ func ParseLink(raw string) (*Link, error) {
 	if err != nil || len(key) != KeySize || id == "" || strings.Contains(id, "/") {
 		return nil, fmt.Errorf("link is incomplete: the part after # is missing or damaged")
 	}
-	return &Link{Base: u.Scheme + "://" + u.Host + u.Path[:i], ID: id, Key: key, Passphrase: pass}, nil
+	return &Link{Base: u.Scheme + "://" + u.Host + u.Path[:i], ID: id, Key: key, Protected: pass}, nil
 }
 
 // String formats the link.
 func (l *Link) String() string {
-	return l.Base + "/s/" + l.ID + "#" + Fragment(l.Key, l.Passphrase)
+	return l.Base + "/s/" + l.ID + "#" + Fragment(l.Key, l.Protected)
 }

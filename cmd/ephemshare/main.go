@@ -447,7 +447,7 @@ func receiptCmd(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("Status:   %s\nCreated:  %s\nExpires:  %s\nViewed:   %s\nBurned:   %s\nPassphrase: %v (failed attempts: %d)\n",
 		r.Status, r.CreatedAt.Local().Format(time.RFC1123), r.ExpiresAt.Local().Format(time.RFC1123),
-		t(r.ViewedAt), t(r.BurnedAt), r.Passphrase, r.FailedAttempts)
+		t(r.ViewedAt), t(r.BurnedAt), r.Protected, r.FailedAttempts)
 	return nil
 }
 

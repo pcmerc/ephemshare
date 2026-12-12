@@ -51,12 +51,12 @@ func TestVector(t *testing.T) {
 func TestParseLink(t *testing.T) {
 	key := NewKey()
 	for _, pass := range []bool{false, true} {
-		l := &Link{Base: "https://example.com/sub", ID: "abc", Key: key, Passphrase: pass}
+		l := &Link{Base: "https://example.com/sub", ID: "abc", Key: key, Protected: pass}
 		got, err := ParseLink(l.String())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Base != l.Base || got.ID != "abc" || !bytes.Equal(got.Key, key) || got.Passphrase != pass {
+		if got.Base != l.Base || got.ID != "abc" || !bytes.Equal(got.Key, key) || got.Protected != pass {
 			t.Fatalf("got %+v", got)
 		}
 	}
