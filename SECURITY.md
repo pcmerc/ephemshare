@@ -33,7 +33,7 @@ link    = https://host/s/<id>#<base64url(K)>[.p]
 ```
 
 - The server releases the ciphertext only to a caller that proves knowledge of `auth`. Someone who learns just the link ID (from a proxy log, for example) cannot read the secret.
-- With a passphrase, `auth` also depends on the passphrase. The server rejects wrong passphrases without consuming the secret, counts them, and destroys the secret after `EPHEMSHARE_MAX_ATTEMPTS`. Because the PBKDF2 salt contains `K`, offline guessing needs the full link.
+- With a passphrase, `auth` also depends on the passphrase. The server rejects wrong passphrases without consuming the secret, counts them, and destroys the secret after `EPHEMSHARE_MAX_ATTEMPTS`. Because the PBKDF2 salt contains `K`, offline guessing needs the full link. Without a passphrase, a wrong `auth` cannot be a typo, so it is answered like an unknown link and never counted.
 - Go (`internal/e2e`) and the browser (`web/static/crypto.js`) share the scheme; `TestBrowserInterop` checks both directions.
 
 ## Web hardening
@@ -41,7 +41,7 @@ link    = https://host/s/<id>#<base64url(K)>[.p]
 - CSP: `default-src 'none'`, scripts and styles from `'self'` only (no inline code), Trusted Types enforced, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'none'`.
 - Also sent: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, COOP/COEP/CORP same-origin, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and HSTS unless insecure cookies are enabled.
 - CSRF: Go's `http.CrossOriginProtection` (Fetch Metadata / Origin) on every unsafe request, plus a per-session synchronizer token on forms and session-authenticated API calls. The JSON API also requires `Content-Type: application/json`.
-- Sessions: random 256-bit tokens, `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Strict`, rotated at login and on password change (all other sessions are signed out), fixed 12 h lifetime.
+- Sessions: random 256-bit tokens, `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Strict`, rotated at login and on password change (all other sessions are signed out), fixed 12 h lifetime. A password change or an admin password reset also revokes the account's API tokens.
 - Logins: per-IP and per-account rate limits; a dummy Argon2id verification for unknown or disabled users so timing does not reveal which accounts exist.
 - Authorization: owners can only list and burn their own secrets; out-of-scope objects and admin routes return 404.
 - Request bodies are size-limited, JSON rejects unknown fields, and identifiers are validated before touching the database.
@@ -59,6 +59,6 @@ link    = https://host/s/<id>#<base64url(K)>[.p]
 ## Known limitations
 
 - Trust in the server operator: a malicious server could serve modified JavaScript that leaks keys. This is inherent to browser-based end-to-end encryption. The CLI does not have this problem.
-- A person holding only the link ID (without the fragment) can destroy a passphrase-protected secret by exhausting its attempts. They still cannot read it.
+- A person holding only the link ID (without the fragment) can destroy a passphrase-protected secret by exhausting its attempts. They still cannot read it. Secrets without a passphrase cannot be destroyed this way.
 - Receipts reveal metadata (creation, expiry and view times, size) to whoever holds the receipt link.
 - Secret length is visible to the server (ciphertext size).

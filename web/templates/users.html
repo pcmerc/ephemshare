@@ -23,7 +23,7 @@
       <td>{{if .Disabled}}<span class="badge burned">disabled</span>{{else if .MustChangePassword}}<span class="badge pending">password change pending</span>{{else}}<span class="badge viewed">active</span>{{end}}</td>
       <td>{{fmtTime .CreatedAt}}</td>
       <td class="actions">{{if ne .ID $.User.ID}}
-        <form method="post" action="/admin/users/{{.ID}}/reset" data-confirm="Reset the password of {{.Username}}? Their sessions will be signed out.">
+        <form method="post" action="/admin/users/{{.ID}}/reset" data-confirm="Reset the password of {{.Username}}? Their sessions will be signed out and their API tokens revoked.">
           <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small">Reset password</button></form>
         <form method="post" action="/admin/users/{{.ID}}/toggle" data-confirm="{{if .Disabled}}Enable{{else}}Disable{{end}} {{.Username}}?">
           <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small {{if not .Disabled}}danger{{end}}">{{if .Disabled}}Enable{{else}}Disable{{end}}</button></form>

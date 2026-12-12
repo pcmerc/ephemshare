@@ -99,6 +99,7 @@ local now = tonumber(ARGV[4])
 local exp = tonumber(redis.call('HGET', meta, 'expires') or '0')
 if redis.call('EXISTS', ctk) == 0 or exp <= now then return {0} end
 if redis.call('HGET', meta, 'auth') ~= ARGV[3] then
+  if redis.call('HGET', meta, 'pass') ~= '1' then return {0} end
   local f = redis.call('HINCRBY', meta, 'failed', 1)
   local rem = tonumber(ARGV[5]) - f
   if rem <= 0 then
@@ -464,6 +465,27 @@ func (r *Redis) DeleteAPIToken(ctx context.Context, id, userID string) error {
 	pipe := r.rdb.TxPipeline()
 	pipe.Del(ctx, r.k("tok", id), r.k("tokh", t.TokenHash))
 	pipe.SRem(ctx, r.k("utok", userID), id)
+	_, err = pipe.Exec(ctx)
+	return err
+}
+
+func (r *Redis) DeleteUserTokens(ctx context.Context, userID string) error {
+	ids, err := r.rdb.SMembers(ctx, r.k("utok", userID)).Result()
+	if err != nil {
+		return err
+	}
+	pipe := r.rdb.TxPipeline()
+	for _, id := range ids {
+		hash, err := r.rdb.HGet(ctx, r.k("tok", id), "hash").Result()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return err
+		}
+		pipe.Del(ctx, r.k("tok", id))
+		if hash != "" {
+			pipe.Del(ctx, r.k("tokh", hash))
+		}
+	}
+	pipe.Del(ctx, r.k("utok", userID))
 	_, err = pipe.Exec(ctx)
 	return err
 }

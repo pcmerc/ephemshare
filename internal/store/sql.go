@@ -258,11 +258,11 @@ func (s *SQL) RevealSecret(ctx context.Context, linkHash, authHash string, maxAt
 	var (
 		id, storedAuth string
 		ct             []byte
-		failed         int
+		failed, pass   int
 	)
-	err = tx.QueryRowContext(ctx, s.q(`SELECT id, auth_hash, ciphertext, failed_attempts FROM secrets
+	err = tx.QueryRowContext(ctx, s.q(`SELECT id, auth_hash, ciphertext, failed_attempts, passphrase FROM secrets
 		WHERE link_hash = ? AND ciphertext IS NOT NULL AND expires_at > ?`+s.forUpdate()), linkHash, ms(now)).
-		Scan(&id, &storedAuth, &ct, &failed)
+		Scan(&id, &storedAuth, &ct, &failed, &pass)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, ErrNotFound
 	}
@@ -271,6 +271,9 @@ func (s *SQL) RevealSecret(ctx context.Context, linkHash, authHash string, maxAt
 	}
 
 	if subtle.ConstantTimeCompare([]byte(storedAuth), []byte(authHash)) != 1 {
+		if pass == 0 {
+			return nil, 0, ErrNotFound // no passphrase: nothing to count
+		}
 		failed++
 		remaining := maxAttempts - failed
 		if remaining <= 0 {
@@ -554,6 +557,11 @@ func (s *SQL) DeleteAPIToken(ctx context.Context, id, userID string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *SQL) DeleteUserTokens(ctx context.Context, userID string) error {
+	_, err := s.exec(ctx, `DELETE FROM api_tokens WHERE user_id = ?`, userID)
+	return err
 }
 
 func (s *SQL) TouchAPIToken(ctx context.Context, id string, now time.Time) error {

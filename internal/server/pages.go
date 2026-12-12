@@ -237,7 +237,7 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, status in
 func (s *Server) pageAccount(w http.ResponseWriter, r *http.Request) {
 	var extra map[string]any
 	if r.URL.Query().Get("changed") == "1" {
-		extra = map[string]any{"Notice": "Your password has been changed. Other sessions were signed out."}
+		extra = map[string]any{"Notice": "Your password has been changed. Other sessions were signed out and your API tokens were revoked."}
 	}
 	s.renderAccount(w, r, http.StatusOK, extra)
 }
@@ -274,8 +274,14 @@ func (s *Server) postPassword(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
-	// Sign out every other session, then start a fresh one here.
+	// Sign out every other session and revoke API tokens (a password change
+	// is often a response to a suspected compromise), then start a fresh
+	// session here.
 	if err := s.store.DeleteUserSessions(r.Context(), u.ID); err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	if err := s.store.DeleteUserTokens(r.Context(), u.ID); err != nil {
 		s.internal(w, r, err)
 		return
 	}
@@ -452,6 +458,10 @@ func (s *Server) postResetUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteUserSessions(r.Context(), u.ID); err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	if err := s.store.DeleteUserTokens(r.Context(), u.ID); err != nil {
 		s.internal(w, r, err)
 		return
 	}
