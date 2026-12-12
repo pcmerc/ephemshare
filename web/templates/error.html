@@ -1,0 +1,6 @@
+{{define "title"}}Error · ephemshare{{end}}
+{{define "content"}}
+<h1>{{if eq .Data.Status 404}}Not found{{else}}Error {{.Data.Status}}{{end}}</h1>
+<p>{{.Data.Message}}</p>
+<p><a href="/">Back to the start page</a></p>
+{{end}}

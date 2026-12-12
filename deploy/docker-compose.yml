@@ -1,0 +1,35 @@
+# Example: ephemshare with PostgreSQL behind Caddy (automatic HTTPS).
+# Replace secrets.example.com and both "change-me" passwords before use.
+services:
+  ephemshare:
+    image: ghcr.io/pcmerc/ephemshare:latest
+    restart: unless-stopped
+    environment:
+      EPHEMSHARE_DB_DRIVER: postgres
+      EPHEMSHARE_DB_DSN: postgres://ephemshare:change-me@postgres:5432/ephemshare?sslmode=disable
+      EPHEMSHARE_BOOTSTRAP_ADMIN: admin
+      EPHEMSHARE_TRUSTED_PROXIES: 172.16.0.0/12
+    depends_on: [postgres]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ephemshare
+      POSTGRES_PASSWORD: change-me
+      POSTGRES_DB: ephemshare
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from secrets.example.com --to ephemshare:8080
+    volumes: [caddy:/data]
+
+volumes:
+  pgdata:
+  caddy:

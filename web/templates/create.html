@@ -1,0 +1,45 @@
+{{define "title"}}Share a secret · ephemshare{{end}}
+{{define "content"}}
+{{- if .Data.CanCreate}}
+<section id="create-section">
+  <h1>Share a secret</h1>
+  <p class="lead">Your text is encrypted in this browser before it is sent. The link works once, then the secret is destroyed.</p>
+  <form id="create-form" data-max-bytes="{{.Data.MaxBytes}}" autocomplete="off">
+    <label for="secret">Secret</label>
+    <textarea id="secret" rows="8" required spellcheck="false" autocomplete="off" placeholder="Paste a password, API key or message"></textarea>
+    <p class="hint"><span id="size">0 B</span> of {{bytes .Data.MaxBytes}}</p>
+    <div class="row">
+      <div>
+        <label for="passphrase">Passphrase <span class="muted">(optional)</span></label>
+        <input type="password" id="passphrase" autocomplete="new-password" maxlength="256">
+      </div>
+      <div>
+        <label for="ttl">Expires after</label>
+        <select id="ttl">
+          {{- range .Data.TTLs}}
+          <option value="{{.Seconds}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+          {{- end}}
+        </select>
+      </div>
+    </div>
+    <button type="submit" id="create-btn">Create secret link</button>
+    <p id="create-error" class="alert error" role="alert" hidden></p>
+  </form>
+</section>
+<section id="result-section" hidden>
+  <h1>Your secret link</h1>
+  <p>Send this link to the recipient. It can be opened <strong>once</strong> and expires <span id="result-expiry"></span>.</p>
+  <div class="copy"><input id="result-link" readonly aria-label="Secret link"><button type="button" data-copy="result-link">Copy</button></div>
+  <p class="hint" id="result-pass" hidden>Send the passphrase through a different channel than the link.</p>
+  <h2>Receipt</h2>
+  <p>Keep this private link to check whether the secret was viewed, or to burn it before it is read.</p>
+  <div class="copy"><input id="result-receipt" readonly aria-label="Receipt link"><button type="button" data-copy="result-receipt">Copy</button></div>
+  <p><a id="result-receipt-open" href="/r">Open receipt</a> · <a href="/">Create another secret</a></p>
+</section>
+{{- else}}
+<h1>Sign in to share a secret</h1>
+<p>This server only lets signed-in users create secrets. <a href="/login">Sign in</a>.</p>
+<p class="muted">Received a link? Open it directly; you do not need an account.</p>
+{{- end}}
+<noscript><p class="alert error">ephemshare needs JavaScript: secrets are encrypted and decrypted in your browser.</p></noscript>
+{{end}}

@@ -1,0 +1,13 @@
+# Databases for `make test-db`: docker compose -f deploy/test-services.yml up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: ephemshare, POSTGRES_PASSWORD: ephemshare, POSTGRES_DB: ephemshare}
+    ports: ["127.0.0.1:5432:5432"]
+  mysql:
+    image: mysql:8.4
+    environment: {MYSQL_USER: ephemshare, MYSQL_PASSWORD: ephemshare, MYSQL_DATABASE: ephemshare, MYSQL_RANDOM_ROOT_PASSWORD: "yes"}
+    ports: ["127.0.0.1:3306:3306"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]

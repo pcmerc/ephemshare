@@ -1,0 +1,22 @@
+{{define "title"}}You received a secret · ephemshare{{end}}
+{{define "content"}}
+<section id="reveal-section">
+  <h1>You received a secret</h1>
+  <p>It can be viewed <strong>only once</strong>. When you reveal it, it is permanently deleted from the server.</p>
+  <form id="reveal-form" data-id="{{.Data.ID}}" autocomplete="off">
+    <div id="pass-field" hidden>
+      <label for="reveal-pass">Passphrase</label>
+      <input type="password" id="reveal-pass" autocomplete="off" maxlength="256">
+    </div>
+    <button type="submit" id="reveal-btn">Reveal secret</button>
+  </form>
+  <p id="reveal-error" class="alert error" role="alert" hidden></p>
+</section>
+<section id="secret-section" hidden>
+  <h1>Your secret</h1>
+  <p class="alert notice">The secret has been deleted from the server. Copy it now: it will be gone when you leave this page.</p>
+  <textarea id="secret-out" rows="8" readonly spellcheck="false" aria-label="Secret"></textarea>
+  <button type="button" data-copy="secret-out">Copy</button>
+</section>
+<noscript><p class="alert error">ephemshare needs JavaScript: secrets are decrypted in your browser.</p></noscript>
+{{end}}

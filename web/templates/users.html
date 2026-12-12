@@ -1,0 +1,35 @@
+{{define "title"}}Users · ephemshare{{end}}
+{{define "content"}}
+<h1>Users</h1>
+{{- if .Data.TempPassword}}
+<div class="alert notice" role="status">
+  <p>Temporary password for <strong>{{.Data.TempUser}}</strong>, shown only once. Share it securely; they must change it when they sign in.</p>
+  <div class="copy"><input id="temp-password" value="{{.Data.TempPassword}}" readonly aria-label="Temporary password"><button type="button" data-copy="temp-password">Copy</button></div>
+</div>
+{{- end}}
+<form method="post" action="/admin/users" class="row">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div><label for="new-username">Username</label><input id="new-username" name="username" required maxlength="63" pattern="[a-z0-9][a-z0-9._\-]{1,62}" autocomplete="off"></div>
+  <div><label for="new-role">Role</label><select id="new-role" name="role"><option value="user">user</option><option value="admin">admin</option></select></div>
+  <div class="end"><button type="submit">Add user</button></div>
+</form>
+<table>
+  <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Created</th><th></th></tr></thead>
+  <tbody>
+  {{- range .Data.Users}}
+    <tr>
+      <td>{{.Username}}</td>
+      <td>{{.Role}}</td>
+      <td>{{if .Disabled}}<span class="badge burned">disabled</span>{{else if .MustChangePassword}}<span class="badge pending">password change pending</span>{{else}}<span class="badge viewed">active</span>{{end}}</td>
+      <td>{{fmtTime .CreatedAt}}</td>
+      <td class="actions">{{if ne .ID $.User.ID}}
+        <form method="post" action="/admin/users/{{.ID}}/reset" data-confirm="Reset the password of {{.Username}}? Their sessions will be signed out.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small">Reset password</button></form>
+        <form method="post" action="/admin/users/{{.ID}}/toggle" data-confirm="{{if .Disabled}}Enable{{else}}Disable{{end}} {{.Username}}?">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small {{if not .Disabled}}danger{{end}}">{{if .Disabled}}Enable{{else}}Disable{{end}}</button></form>
+      {{end}}</td>
+    </tr>
+  {{- end}}
+  </tbody>
+</table>
+{{end}}

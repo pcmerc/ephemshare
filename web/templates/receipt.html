@@ -1,0 +1,16 @@
+{{define "title"}}Receipt · ephemshare{{end}}
+{{define "content"}}
+<h1>Secret receipt</h1>
+<p id="receipt-error" class="alert error" role="alert" hidden></p>
+<dl id="receipt" class="facts" hidden>
+  <dt>Status</dt><dd><span id="r-status" class="badge"></span></dd>
+  <dt>Created</dt><dd id="r-created"></dd>
+  <dt>Expires</dt><dd id="r-expires"></dd>
+  <dt>Viewed</dt><dd id="r-viewed"></dd>
+  <dt>Burned</dt><dd id="r-burned"></dd>
+  <dt>Passphrase</dt><dd id="r-pass"></dd>
+  <dt>Failed passphrase attempts</dt><dd id="r-failed"></dd>
+</dl>
+<button type="button" id="burn-btn" class="danger" hidden>Burn secret now</button>
+<noscript><p class="alert error">This page needs JavaScript.</p></noscript>
+{{end}}

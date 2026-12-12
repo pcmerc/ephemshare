@@ -1,0 +1,12 @@
+{{define "title"}}Sign in · ephemshare{{end}}
+{{define "content"}}
+<h1>Sign in</h1>
+<form method="post" action="/login" class="narrow">
+  <label for="username">Username</label>
+  <input id="username" name="username" value="{{.Data.Username}}" autocomplete="username" required autofocus maxlength="63">
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+  <button type="submit">Sign in</button>
+</form>
+<p class="muted">Accounts are created by an administrator.</p>
+{{end}}

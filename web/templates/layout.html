@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+{{- if .CSRF}}
+<meta name="csrf-token" content="{{.CSRF}}">
+{{- end}}
+<title>{{block "title" .}}ephemshare{{end}}</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body data-page="{{.Page}}">
+<header class="top">
+  <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="24" height="24"> ephemshare</a>
+  <nav>
+    {{- if .User}}
+    {{- if not .User.MustChangePassword}}
+    <a href="/">New secret</a>
+    <a href="/secrets">My secrets</a>
+    {{- if eq .User.Role "admin"}}<a href="/admin/users">Users</a>{{end}}
+    {{- end}}
+    <a href="/account">{{.User.Username}}</a>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="link">Sign out</button>
+    </form>
+    {{- else}}
+    <a href="/login">Sign in</a>
+    {{- end}}
+  </nav>
+</header>
+<main>
+{{- with .Error}}
+<p class="alert error" role="alert">{{.}}</p>
+{{- end}}
+{{- with .Notice}}
+<p class="alert notice" role="status">{{.}}</p>
+{{- end}}
+{{template "content" .}}
+</main>
+<footer>Secrets are encrypted in your browser. The server never sees them or their keys.</footer>
+</body>
+</html>
