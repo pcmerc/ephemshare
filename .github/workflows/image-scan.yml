@@ -18,11 +18,14 @@ jobs:
       contents: read
       packages: read
       security-events: write
-    env:
-      TRIVY_IMAGE: aquasec/trivy:0.57.1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
+      - name: Read the pinned trivy image
+        run: |
+          ref=$(sed -n 's/^FROM \(.*@sha256:[0-9a-f]\{64\}\) AS trivy$/\1/p' .github/tools/Dockerfile)
+          test -n "$ref" || { echo "::error::no digest-pinned trivy image in .github/tools/Dockerfile"; exit 1; }
+          echo "TRIVY_IMAGE=$ref" >> "$GITHUB_ENV"
       - name: Pull the published image
         env:
           GH_TOKEN: ${{ github.token }}

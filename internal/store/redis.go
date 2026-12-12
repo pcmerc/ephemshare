@@ -469,25 +469,24 @@ func (r *Redis) DeleteAPIToken(ctx context.Context, id, userID string) error {
 	return err
 }
 
+// deleteUserTokensScript revokes a user's tokens atomically. Only the IDs it
+// read are removed from the user's set, so a token created concurrently stays
+// listed (and revocable) instead of becoming a hidden, working token.
+var deleteUserTokensScript = redis.NewScript(`
+local p = ARGV[1]
+local set = p .. 'utok:' .. ARGV[2]
+for _, id in ipairs(redis.call('SMEMBERS', set)) do
+  local key = p .. 'tok:' .. id
+  local hash = redis.call('HGET', key, 'hash')
+  redis.call('DEL', key)
+  if hash then redis.call('DEL', p .. 'tokh:' .. hash) end
+  redis.call('SREM', set, id)
+end
+return 0
+`)
+
 func (r *Redis) DeleteUserTokens(ctx context.Context, userID string) error {
-	ids, err := r.rdb.SMembers(ctx, r.k("utok", userID)).Result()
-	if err != nil {
-		return err
-	}
-	pipe := r.rdb.TxPipeline()
-	for _, id := range ids {
-		hash, err := r.rdb.HGet(ctx, r.k("tok", id), "hash").Result()
-		if err != nil && !errors.Is(err, redis.Nil) {
-			return err
-		}
-		pipe.Del(ctx, r.k("tok", id))
-		if hash != "" {
-			pipe.Del(ctx, r.k("tokh", hash))
-		}
-	}
-	pipe.Del(ctx, r.k("utok", userID))
-	_, err = pipe.Exec(ctx)
-	return err
+	return deleteUserTokensScript.Run(ctx, r.rdb, nil, r.prefix, userID).Err()
 }
 
 func (r *Redis) TouchAPIToken(ctx context.Context, id string, now time.Time) error {

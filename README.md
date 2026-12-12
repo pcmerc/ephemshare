@@ -137,7 +137,8 @@ Every push to `main` is released automatically once CI passes: the next version 
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --certificate-identity-regexp '^https://github.com/pcmerc/ephemshare/.github/workflows/release.yml@'
   ```
-- **Dependabot** opens weekly update PRs for Go modules, GitHub Actions and the Docker base images. PRs with only patch or minor updates are merged automatically once every check passes; major updates wait for review. Those merges don't publish a release by themselves; they go out with the next release.
+- **Pinned tools:** the Trivy and cosign images the workflows run are pinned by digest in `.github/tools/Dockerfile`.
+- **Dependabot** opens weekly update PRs for Go modules, GitHub Actions, the Docker base images and those tool images. PRs with only patch or minor updates, made and signed by Dependabot, are merged automatically once every check passes; major updates wait for review. Those merges don't publish a release by themselves; they go out with the next release.
 
 ## License
 
