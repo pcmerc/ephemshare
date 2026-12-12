@@ -75,6 +75,8 @@ jobs:
     needs: version
     if: always() && needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -130,3 +132,91 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" > /dev/null
           echo "Signed $image"
+
+  # A GitHub Release for the tag: notes generated from the PRs merged since the
+  # previous version, the image digest and how to verify it, and the CLI for
+  # each platform with SHA-256 checksums signed by this workflow.
+  github-release:
+    needs: [version, image]
+    if: always() && needs.image.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its files
+      id-token: write # keyless cosign signing of the checksums
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod }
+      - name: Read the pinned cosign image
+        run: |
+          ref=$(sed -n 's/^FROM \(.*@sha256:[0-9a-f]\{64\}\) AS cosign$/\1/p' .github/tools/Dockerfile)
+          test -n "$ref" || { echo "::error::no digest-pinned cosign image in .github/tools/Dockerfile"; exit 1; }
+          echo "COSIGN_IMAGE=$ref" >> "$GITHUB_ENV"
+      - name: Build the CLI for each platform
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*} arch=${target#*/} ext=
+            [ "$os" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$TAG" \
+              -o "dist/ephemshare_${TAG}_${os}_${arch}${ext}" ./cmd/ephemshare
+          done
+          (cd dist && sha256sum ephemshare_* > SHA256SUMS && cat SHA256SUMS)
+      - name: Sign and verify the checksums
+        run: |
+          set -euo pipefail
+          cosign() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+              -v "$PWD/dist:/dist" "$COSIGN_IMAGE" "$@"
+          }
+          cosign sign-blob --yes --bundle /dist/SHA256SUMS.sigstore.json /dist/SHA256SUMS
+          cosign verify-blob --bundle /dist/SHA256SUMS.sigstore.json \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            /dist/SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          semver='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          prev=$(git tag -l 'v*' --sort=-v:refname | grep -E "$semver" | grep -vxF "$TAG" \
+            | while read -r t; do git merge-base --is-ancestor "$t" HEAD 2>/dev/null && { echo "$t"; break; }; done || true)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          identity="^https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@"
+          cat > notes.md <<NOTES
+          ## Docker image
+
+          \`$image:${TAG#v}\` (also \`latest\`), digest \`$DIGEST\`
+
+          Verify its signature before deploying:
+
+          \`\`\`bash
+          cosign verify $image@$DIGEST \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\
+            --certificate-identity-regexp '$identity'
+          \`\`\`
+
+          ## CLI
+
+          Download the binary for your platform, then check it against the signed checksums:
+
+          \`\`\`bash
+          cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\
+            --certificate-identity-regexp '$identity'
+          sha256sum --check --ignore-missing SHA256SUMS
+          \`\`\`
+          NOTES
+          args=(-f "tag_name=$TAG" -f "name=$TAG" -F generate_release_notes=true -F "body=@notes.md")
+          [ -n "$prev" ] && args+=(-f "previous_tag_name=$prev")
+          echo "Creating $TAG (notes since ${prev:-the beginning})"
+          gh api "repos/$GITHUB_REPOSITORY/releases" "${args[@]}" --jq .html_url
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY"
