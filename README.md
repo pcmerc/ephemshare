@@ -120,3 +120,7 @@ make test-db    # store tests against real PostgreSQL, MySQL and Redis:
 make lint       # gofmt + go vet
 make vuln       # govulncheck
 ```
+
+## License
+
+[MIT](LICENSE)
