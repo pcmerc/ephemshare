@@ -1,11 +1,15 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.26.12-alpine AS build
+# The build stage always runs on the builder's native platform and Go
+# cross-compiles for the target (CGO is off: the SQLite driver is pure Go),
+# so multi-platform builds need no emulation.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ephemshare ./cmd/ephemshare \
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ephemshare ./cmd/ephemshare \
  && mkdir /out/data
 
 # Distroless: no shell or package manager, runs as an unprivileged user.
