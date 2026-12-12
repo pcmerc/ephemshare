@@ -2,8 +2,10 @@ name: Release
 
 # Every push to main runs CI, then tags the next version and publishes
 # ghcr.io/<owner>/ephemshare. The patch number goes up by default; put #minor
-# or #major in the commit message (the PR title, for squash merges) to bump
-# those instead. Pushing a vX.Y.Z tag by hand publishes that version.
+# or #major in the commit's first line (the PR title, for squash merges) to
+# bump those instead. The rest of the message is ignored, so a description
+# that mentions the markers does not bump anything. Pushing a vX.Y.Z tag by
+# hand publishes that version.
 #
 # Tags created with GITHUB_TOKEN do not trigger other workflows, so the image
 # is built here rather than by a separate tag-push run.
@@ -58,8 +60,8 @@ jobs:
           last=$(git tag -l 'v*' --sort=-v:refname | grep -E "$semver" | head -n 1 || true)
           IFS=. read -r major minor patch <<< "${last:-v0.0.0}"
           major=${major#v}
-          msg=$(git log -1 --format=%B HEAD)
-          case "$msg" in
+          subject=$(git log -1 --format=%s HEAD)
+          case "$subject" in
             *'#major'*) major=$((major + 1)); minor=0; patch=0 ;;
             *'#minor'*) minor=$((minor + 1)); patch=0 ;;
             *) patch=$((patch + 1)) ;;

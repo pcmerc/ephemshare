@@ -123,7 +123,7 @@ make vuln       # govulncheck
 
 ### Releases
 
-Every push to `main` is released automatically once CI passes: the next version is tagged and the image is published to `ghcr.io/pcmerc/ephemshare` as `X.Y.Z`, `X.Y` and `latest`. The patch number goes up by default. Put `#minor` or `#major` in the commit message to bump those instead; with squash merges, add it to the PR title. Pushing a `vX.Y.Z` tag by hand also publishes that version.
+Every push to `main` is released automatically once CI passes: the next version is tagged and the image is published to `ghcr.io/pcmerc/ephemshare` as `X.Y.Z`, `X.Y` and `latest`. The patch number goes up by default. Put `#minor` or `#major` in the commit's first line to bump those instead; with squash merges, that is the PR title. Markers anywhere else in the message are ignored. Pushing a `vX.Y.Z` tag by hand also publishes that version.
 
 ## License
 
