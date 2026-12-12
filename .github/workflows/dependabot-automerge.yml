@@ -1,7 +1,10 @@
 name: Dependabot auto-merge
 
 # Merges Dependabot PRs that only contain patch or minor version updates once
-# every check on the PR has passed. Major updates are left for a human.
+# every check on the PR has passed. Docker image updates (the Go toolchain,
+# the base images and the Trivy/cosign tool images) are merged only for patch
+# versions: for Go, a "minor" bump such as 1.26 to 1.27 is a new Go release.
+# Everything else is left for a human.
 #
 # It runs when CI or CodeQL finishes for a PR (whichever finishes last does
 # the merge). Nothing from the PR is checked out or run here. The merge uses
@@ -39,10 +42,11 @@ jobs:
           bot='dependabot[bot]'
 
           # The open Dependabot PR whose head is exactly this commit, from this repository, into main.
-          pr=$(gh api "repos/$repo/commits/$HEAD_SHA/pulls" --jq "[.[] | select(.state == \"open\"
+          found=$(gh api "repos/$repo/commits/$HEAD_SHA/pulls" --jq "[.[] | select(.state == \"open\"
             and .user.login == \"$bot\" and .head.sha == \"$HEAD_SHA\"
-            and .head.repo.full_name == \"$repo\" and .base.ref == \"main\")][0].number // empty")
-          if [ -z "$pr" ]; then echo "No open Dependabot PR at $HEAD_SHA."; exit 0; fi
+            and .head.repo.full_name == \"$repo\" and .base.ref == \"main\")][0] // empty | \"\\(.number) \\(.head.ref)\"")
+          if [ -z "$found" ]; then echo "No open Dependabot PR at $HEAD_SHA."; exit 0; fi
+          read -r pr ref <<< "$found"
 
           # Every commit on the PR must be Dependabot's own: authored by
           # Dependabot, committed by GitHub and carrying GitHub's verified
@@ -55,9 +59,11 @@ jobs:
           # Dependabot lists every update in the commit message metadata.
           types=$(gh api "repos/$repo/commits/$HEAD_SHA" --jq .commit.message \
             | sed -n 's/^[[:space:]]*update-type:[[:space:]]*//p' | sort -u)
-          echo "PR #$pr update types: ${types:-none}"
-          if [ -z "$types" ] || echo "$types" | grep -qvE '^version-update:semver-(patch|minor)$'; then
-            echo "Not only patch/minor updates; leaving PR #$pr for review."
+          allowed='patch|minor'
+          case "$ref" in dependabot/docker/*) allowed='patch' ;; esac
+          echo "PR #$pr ($ref) update types: ${types:-none}; auto-merge allows: $allowed"
+          if [ -z "$types" ] || echo "$types" | grep -qvE "^version-update:semver-($allowed)\$"; then
+            echo "Not only $allowed updates; leaving PR #$pr for review."
             exit 0
           fi
 

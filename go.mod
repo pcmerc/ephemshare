@@ -1,6 +1,6 @@
 module github.com/pcmerc/ephemshare
 
-go 1.26.12
+go 1.27.4
 
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
