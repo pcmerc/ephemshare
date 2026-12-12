@@ -44,9 +44,13 @@ jobs:
             and .head.repo.full_name == \"$repo\" and .base.ref == \"main\")][0].number // empty")
           if [ -z "$pr" ]; then echo "No open Dependabot PR at $HEAD_SHA."; exit 0; fi
 
-          # Every commit on the PR must be Dependabot's own.
-          others=$(gh api "repos/$repo/pulls/$pr/commits?per_page=100" --jq "[.[] | select(.author.login != \"$bot\")] | length")
-          if [ "$others" != 0 ]; then echo "PR #$pr has commits from others; not merging."; exit 0; fi
+          # Every commit on the PR must be Dependabot's own: authored by
+          # Dependabot, committed by GitHub and carrying GitHub's verified
+          # signature, as Dependabot's commits are. The author name alone is
+          # not proof, since anyone can write it into a commit.
+          others=$(gh api "repos/$repo/pulls/$pr/commits?per_page=100" --jq "[.[] | select(.author.login != \"$bot\"
+            or .committer.login != \"web-flow\" or .commit.verification.verified != true)] | length")
+          if [ "$others" != 0 ]; then echo "PR #$pr has commits not made and signed by Dependabot; not merging."; exit 0; fi
 
           # Dependabot lists every update in the commit message metadata.
           types=$(gh api "repos/$repo/commits/$HEAD_SHA" --jq .commit.message \

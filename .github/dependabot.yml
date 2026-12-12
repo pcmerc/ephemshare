@@ -14,3 +14,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+  # Trivy and cosign images the workflows run (.github/tools/Dockerfile).
+  - package-ecosystem: docker
+    directory: /.github/tools
+    schedule: { interval: weekly }

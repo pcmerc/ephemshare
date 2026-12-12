@@ -79,11 +79,14 @@ jobs:
       contents: read
       packages: write
       id-token: write # keyless cosign signing with the workflow's OIDC identity
-    env:
-      COSIGN_IMAGE: ghcr.io/sigstore/cosign/cosign:v2.4.1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
+      - name: Read the pinned cosign image
+        run: |
+          ref=$(sed -n 's/^FROM \(.*@sha256:[0-9a-f]\{64\}\) AS cosign$/\1/p' .github/tools/Dockerfile)
+          test -n "$ref" || { echo "::error::no digest-pinned cosign image in .github/tools/Dockerfile"; exit 1; }
+          echo "COSIGN_IMAGE=$ref" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
