@@ -11,6 +11,7 @@
 <title>{{block "title" .}}ephemshare{{end}}</title>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script src="/static/theme.js"></script>
 <script type="module" src="/static/app.js"></script>
 </head>
 <body data-page="{{.Page}}">
@@ -31,6 +32,7 @@
     {{- else}}
     <a href="/login">Sign in</a>
     {{- end}}
+    <button type="button" id="theme-toggle" class="link theme-toggle" aria-label="Dark mode" aria-pressed="false" hidden></button>
   </nav>
 </header>
 <main>
