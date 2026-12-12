@@ -42,14 +42,17 @@ link    = https://host/s/<id>#<base64url(K)>[.p]
 - Also sent: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, COOP/COEP/CORP same-origin, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and HSTS unless insecure cookies are enabled.
 - CSRF: Go's `http.CrossOriginProtection` (Fetch Metadata / Origin) on every unsafe request, plus a per-session synchronizer token on forms and session-authenticated API calls. The JSON API also requires `Content-Type: application/json`.
 - Sessions: random 256-bit tokens, `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Strict`, rotated at login and on password change (all other sessions are signed out), fixed 12 h lifetime. A password change or an admin password reset also revokes the account's API tokens.
-- Logins: per-IP and per-account rate limits; a dummy Argon2id verification for unknown or disabled users so timing does not reveal which accounts exist.
+- Logins: rate limits per IP, per account and IP (so a stranger cannot lock someone out of sign-in from one address), and a looser cap per account across all IPs; a dummy Argon2id verification for unknown or disabled users so timing does not reveal which accounts exist.
 - Authorization: owners can only list and burn their own secrets; out-of-scope objects and admin routes return 404.
 - Request bodies are size-limited, JSON rejects unknown fields, and identifiers are validated before touching the database.
 - Logs record route patterns (`GET /s/{id}`), never raw paths, so link IDs never reach logs.
 - The reveal page never touches the database. Only the recipient's explicit **Reveal** click consumes the secret, so link unfurlers and mail scanners cannot burn it.
 - After a reveal, the key is removed from the address bar and history (`history.replaceState`).
+- The receipt page likewise removes the receipt token from the address bar and history, keeping it only for the current tab and showing the link to copy.
 
 ## Operational advice
+
+- Published images are signed with Sigstore cosign (keyless, tied to this repository's release workflow) and built from digest-pinned base images. Verify the signature before deploying; the command is in the README.
 
 - Serve over HTTPS only. Set `EPHEMSHARE_TRUSTED_PROXIES` to your reverse proxy so rate limits see real client IPs, and do not expose the app port directly.
 - Use TLS to the database (`sslmode=verify-full`, `tls=true`, `rediss://`) when it is on another host.

@@ -171,7 +171,26 @@ function initReveal() {
 function initReceipt() {
   if (document.body.dataset.page !== "receipt") return;
   const err = $("receipt-error");
-  const token = location.hash.slice(1);
+  // The receipt token gives access to the secret's metadata and to burning
+  // it, so take it out of the address bar and history (like the reveal page
+  // does with the key). It is kept for this tab so a reload still works, and
+  // the full link is shown for copying.
+  const KEY = "ephemshare-receipt";
+  let token = location.hash.slice(1);
+  if (token) {
+    try {
+      sessionStorage.setItem(KEY, token);
+    } catch {
+      /* storage blocked: a reload will need the link again */
+    }
+    history.replaceState(null, "", location.pathname);
+  } else {
+    try {
+      token = sessionStorage.getItem(KEY) || "";
+    } catch {
+      token = "";
+    }
+  }
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return fail(err, "This receipt link is incomplete: the part after # is missing or damaged.");
   }
@@ -193,7 +212,9 @@ function initReceipt() {
     $("r-burned").textContent = fmtDate(data.burned_at);
     $("r-pass").textContent = data.passphrase ? "yes" : "no";
     $("r-failed").textContent = String(data.failed_attempts);
+    $("receipt-link").value = `${location.origin}${location.pathname}#${token}`;
     show($("receipt"));
+    show($("receipt-link-field"));
     show(burn, data.status === "pending");
   }
 

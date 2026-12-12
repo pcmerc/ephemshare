@@ -11,6 +11,11 @@
   <dt>Passphrase</dt><dd id="r-pass"></dd>
   <dt>Failed passphrase attempts</dt><dd id="r-failed"></dd>
 </dl>
+<div id="receipt-link-field" hidden>
+  <label for="receipt-link">Receipt link (keep it private)</label>
+  <div class="copy"><input id="receipt-link" readonly aria-label="Receipt link"><button type="button" data-copy="receipt-link">Copy</button></div>
+  <p class="hint">It has been removed from the address bar and history. Save it if you want to check this receipt later.</p>
+</div>
 <button type="button" id="burn-btn" class="danger" hidden>Burn secret now</button>
 <noscript><p class="alert error">This page needs JavaScript.</p></noscript>
 {{end}}

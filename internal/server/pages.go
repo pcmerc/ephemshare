@@ -165,7 +165,7 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 		fail(badLogin)
 		return
 	}
-	if !s.loginUser.allow(username) {
+	if !s.loginUser.allow(rateKey(clientIP(r, s.cfg.TrustedProxies))+"|"+username) || !s.loginAccount.allow(username) {
 		w.Header().Set("Retry-After", "60")
 		s.render(w, r, http.StatusTooManyRequests, "login", map[string]any{"Error": "Too many attempts for this account. Wait a minute and try again.", "Username": username})
 		return
