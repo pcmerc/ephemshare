@@ -101,10 +101,13 @@ type Store interface {
 	// CreateSecret stores a new secret.
 	CreateSecret(ctx context.Context, s *Secret) error
 	// RevealSecret atomically returns the ciphertext and removes it, provided
-	// authHash matches. A mismatch counts a failed attempt and returns
-	// ErrUnauthorized together with the remaining attempts; when no attempts
-	// remain the secret is burned. A missing, expired, viewed or burned secret
-	// returns ErrNotFound.
+	// authHash matches. For a passphrase-protected secret a mismatch counts a
+	// failed attempt and returns ErrUnauthorized together with the remaining
+	// attempts; when no attempts remain the secret is burned. Without a
+	// passphrase the auth token is derived from the 256-bit key alone, so a
+	// mismatch cannot be a typo: it returns ErrNotFound and changes nothing,
+	// which stops anyone holding only the link ID from destroying the secret.
+	// A missing, expired, viewed or burned secret returns ErrNotFound.
 	RevealSecret(ctx context.Context, linkHash, authHash string, maxAttempts int, now time.Time) (ciphertext []byte, remaining int, err error)
 	// SecretByReceipt returns the secret metadata (without ciphertext).
 	SecretByReceipt(ctx context.Context, receiptHash string) (*Secret, error)
@@ -134,6 +137,8 @@ type Store interface {
 	APITokenByHash(ctx context.Context, tokenHash string, now time.Time) (*APIToken, error)
 	ListAPITokens(ctx context.Context, userID string) ([]*APIToken, error)
 	DeleteAPIToken(ctx context.Context, id, userID string) error
+	// DeleteUserTokens revokes every API token of userID.
+	DeleteUserTokens(ctx context.Context, userID string) error
 	TouchAPIToken(ctx context.Context, id string, now time.Time) error
 
 	Ping(ctx context.Context) error

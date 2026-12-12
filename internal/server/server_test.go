@@ -215,15 +215,21 @@ func TestRevealNeedsKeyDerivedAuth(t *testing.T) {
 		t.Fatal(status)
 	}
 	l, _ := e2e.ParseLink(link)
-	// Someone who only knows the link ID (e.g. from a proxy log) cannot
-	// read it.
-	code, _ := e.postJSON(e.browser(), "/api/v1/reveal", map[string]string{"id": l.ID, "auth": secure.Token()}, nil)
-	if code != http.StatusForbidden {
-		t.Fatalf("status %d", code)
+	// Someone who only knows the link ID (e.g. from a proxy log) can neither
+	// read it nor, since it has no passphrase, burn it by guessing.
+	for range 10 {
+		code, _ := e.postJSON(e.browser(), "/api/v1/reveal", map[string]string{"id": l.ID, "auth": secure.Token()}, nil)
+		if code != http.StatusNotFound {
+			t.Fatalf("status %d", code)
+		}
 	}
-	code, _ = e.postJSON(e.browser(), "/api/v1/reveal", map[string]string{"id": "../../etc/passwd", "auth": secure.Token()}, nil)
+	code, _ := e.postJSON(e.browser(), "/api/v1/reveal", map[string]string{"id": "../../etc/passwd", "auth": secure.Token()}, nil)
 	if code != http.StatusNotFound {
 		t.Fatalf("bad id status %d", code)
+	}
+	keys, _ := e2e.Derive(l.Key, "")
+	if code, out := e.postJSON(e.browser(), "/api/v1/reveal", map[string]string{"id": l.ID, "auth": keys.Auth}, nil); code != http.StatusOK {
+		t.Fatalf("real link after guesses: %d %v", code, out)
 	}
 }
 
@@ -349,6 +355,82 @@ func TestOwnershipAndTokens(t *testing.T) {
 	// Alice can burn it.
 	if code, _ := e.postJSON(alice, "/api/v1/me/secrets/"+id+"/burn", nil, map[string]string{"X-CSRF-Token": aliceCSRF}); code != http.StatusOK {
 		t.Fatalf("alice burn status %d", code)
+	}
+}
+
+// createToken makes an API token through the account page and returns it.
+func (e *env) createToken(c *http.Client, csrf string) string {
+	e.t.Helper()
+	res, err := c.PostForm(e.ts.URL+"/account/tokens", url.Values{"csrf": {csrf}, "name": {"cli"}, "expires": {"never"}})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	tok := regexp.MustCompile(`ephemshare_[A-Za-z0-9_-]{43}`).Find(body)
+	if tok == nil {
+		e.t.Fatalf("no token in response (status %d)", res.StatusCode)
+	}
+	return string(tok)
+}
+
+func (e *env) bearerStatus(tok string) int {
+	e.t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/me/secrets", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+// A password reset or change must revoke API tokens as well as sessions, so
+// that recovering a compromised account locks out tokens the attacker made.
+func TestPasswordChangesRevokeTokens(t *testing.T) {
+	e := newEnv(t, nil)
+	e.addUser("root", "root password 1", store.RoleAdmin)
+	alice := e.addUser("alice", "alice password 1", store.RoleUser)
+	e.addUser("bob", "bob password 123", store.RoleUser)
+
+	// Admin reset.
+	ac, acsrf := e.login("alice", "alice password 1")
+	aliceTok := e.createToken(ac, acsrf)
+	if code := e.bearerStatus(aliceTok); code != http.StatusOK {
+		t.Fatalf("alice token before reset: %d", code)
+	}
+	root, rootCSRF := e.login("root", "root password 1")
+	res, err := root.PostForm(e.ts.URL+"/admin/users/"+alice.ID+"/reset", url.Values{"csrf": {rootCSRF}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("reset status %d", res.StatusCode)
+	}
+	if code := e.bearerStatus(aliceTok); code != http.StatusUnauthorized {
+		t.Fatalf("alice token after admin reset: %d", code)
+	}
+
+	// Own password change; another user's token is unaffected.
+	bc, bcsrf := e.login("bob", "bob password 123")
+	bobTok := e.createToken(bc, bcsrf)
+	rootTok := e.createToken(root, rootCSRF)
+	res, err = bc.PostForm(e.ts.URL+"/account/password", url.Values{"csrf": {bcsrf},
+		"current": {"bob password 123"}, "new": {"bob new password 456"}, "confirm": {"bob new password 456"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("password change status %d", res.StatusCode)
+	}
+	if code := e.bearerStatus(bobTok); code != http.StatusUnauthorized {
+		t.Fatalf("bob token after password change: %d", code)
+	}
+	if code := e.bearerStatus(rootTok); code != http.StatusOK {
+		t.Fatalf("root token after bob's change: %d", code)
 	}
 }
 

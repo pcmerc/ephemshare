@@ -71,6 +71,9 @@ func (m *Memory) RevealSecret(_ context.Context, linkHash, authHash string, maxA
 		return nil, 0, ErrNotFound
 	}
 	if subtle.ConstantTimeCompare([]byte(s.AuthHash), []byte(authHash)) != 1 {
+		if !s.Passphrase {
+			return nil, 0, ErrNotFound
+		}
 		s.FailedAttempt++
 		remaining := maxAttempts - s.FailedAttempt
 		if remaining <= 0 {
@@ -334,6 +337,17 @@ func (m *Memory) DeleteAPIToken(_ context.Context, id, userID string) error {
 		return ErrNotFound
 	}
 	delete(m.tokens, id)
+	return nil
+}
+
+func (m *Memory) DeleteUserTokens(_ context.Context, userID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, t := range m.tokens {
+		if t.UserID == userID {
+			delete(m.tokens, id)
+		}
+	}
 	return nil
 }
 

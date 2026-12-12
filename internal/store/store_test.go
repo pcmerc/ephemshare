@@ -124,6 +124,37 @@ func TestRevealOnce(t *testing.T) {
 	})
 }
 
+// Without a passphrase a wrong auth token cannot be a typo, so it must not
+// count as an attempt: otherwise anyone holding only the link ID could
+// destroy the secret.
+func TestWrongAuthWithoutPassphrase(t *testing.T) {
+	forEach(t, func(t *testing.T, s store.Store) {
+		ctx := context.Background()
+		now := time.Now().UTC().Truncate(time.Millisecond)
+		f := fixture{link: secure.LinkID(), receipt: secure.Token(), auth: secure.Token()}
+		f.sec = &store.Secret{
+			ID: secure.ID(), LinkHash: secure.Hash(f.link), ReceiptHash: secure.Hash(f.receipt), AuthHash: secure.Hash(f.auth),
+			Ciphertext: []byte("ciphertext-" + f.link), Size: 32, CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+		}
+		if err := s.CreateSecret(ctx, f.sec); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 10 {
+			if _, _, err := s.RevealSecret(ctx, f.sec.LinkHash, secure.Hash("wrong"), 5, now); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("wrong auth #%d: got %v", i+1, err)
+			}
+		}
+		r, err := s.SecretByReceipt(ctx, f.sec.ReceiptHash)
+		if err != nil || r.Status(now) != store.StatusPending || r.FailedAttempt != 0 {
+			t.Fatalf("after wrong auths: %+v, %v", r, err)
+		}
+		ct, _, err := s.RevealSecret(ctx, f.sec.LinkHash, f.sec.AuthHash, 5, now)
+		if err != nil || !bytes.Equal(ct, f.sec.Ciphertext) {
+			t.Fatalf("reveal: got %q, %v", ct, err)
+		}
+	})
+}
+
 func TestAttemptsBurn(t *testing.T) {
 	forEach(t, func(t *testing.T, s store.Store) {
 		ctx := context.Background()
@@ -342,6 +373,35 @@ func TestUsersSessionsTokens(t *testing.T) {
 		}
 		if _, err := s.APITokenByHash(ctx, tok.TokenHash, now); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("deleted token: %v", err)
+		}
+
+		// DeleteUserTokens revokes all of one user's tokens and nobody else's.
+		other := &store.APIToken{ID: secure.ID(), TokenHash: secure.Hash(secure.Token()), UserID: "other-" + secure.ID()[:8], Name: "x", CreatedAt: now}
+		mine := []*store.APIToken{
+			{ID: secure.ID(), TokenHash: secure.Hash(secure.Token()), UserID: u.ID, Name: "a", CreatedAt: now},
+			{ID: secure.ID(), TokenHash: secure.Hash(secure.Token()), UserID: u.ID, Name: "b", CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
+		}
+		for _, tk := range append(mine, other) {
+			if err := s.CreateAPIToken(ctx, tk); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.DeleteUserTokens(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, tk := range mine {
+			if _, err := s.APITokenByHash(ctx, tk.TokenHash, now); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("revoked token %s: %v", tk.Name, err)
+			}
+		}
+		if l, _ := s.ListAPITokens(ctx, u.ID); len(l) != 0 {
+			t.Fatalf("tokens after DeleteUserTokens = %+v", l)
+		}
+		if g, err := s.APITokenByHash(ctx, other.TokenHash, now); err != nil || g.ID != other.ID {
+			t.Fatalf("other user's token = %+v, %v", g, err)
+		}
+		if err := s.DeleteUserTokens(ctx, "nobody-"+secure.ID()[:8]); err != nil {
+			t.Fatalf("no tokens: %v", err)
 		}
 	})
 }
