@@ -1,5 +1,5 @@
 // Package e2e implements ephemshare's client-side encryption scheme (v1). The
-// browser implements the same scheme in web/static/app.js with WebCrypto;
+// browser implements the same scheme in web/static/crypto.js with WebCrypto;
 // both must stay byte-for-byte compatible.
 //
 //	K       = 32 random bytes, carried only in the link's #fragment
