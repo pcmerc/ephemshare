@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -514,6 +515,52 @@ func TestLoginFailures(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("per-user limit not applied: %d", res.StatusCode)
+	}
+}
+
+// A stranger exhausting the per-account limit from their own address must not
+// lock the owner out of sign-in, while guessing from many addresses is still
+// capped per account.
+func TestLoginLimitsPerAddress(t *testing.T) {
+	e := newEnv(t, func(c *config.Config) { c.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")} })
+	e.addUser("alice", "alice password 1", store.RoleUser)
+	login := func(ip, pw string) int {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/login", strings.NewReader(url.Values{"username": {"alice"}, "password": {pw}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Forwarded-For", ip)
+		res, err := e.browser().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+
+	// The attacker's address is throttled for alice after 5 failures...
+	for range 5 {
+		if code := login("203.0.113.9", "wrong"); code != http.StatusUnauthorized {
+			t.Fatalf("attacker attempt: %d", code)
+		}
+	}
+	if code := login("203.0.113.9", "wrong"); code != http.StatusTooManyRequests {
+		t.Fatalf("attacker not throttled: %d", code)
+	}
+	// ...but alice can still sign in from her own address.
+	if code := login("198.51.100.7", "alice password 1"); code != http.StatusSeeOther {
+		t.Fatalf("owner locked out: %d", code)
+	}
+
+	// Guessing spread over many addresses hits the per-account cap.
+	limited := false
+	for i := range 40 {
+		if login(fmt.Sprintf("192.0.2.%d", i+1), "wrong") == http.StatusTooManyRequests {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("per-account cap never applied")
 	}
 }
 

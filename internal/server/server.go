@@ -30,10 +30,11 @@ type Server struct {
 	now   func() time.Time
 	pages map[string]*template.Template
 
-	writeLimit *limiter // create, burn
-	readLimit  *limiter // reveal, receipt status
-	loginIP    *limiter
-	loginUser  *limiter
+	writeLimit   *limiter // create, burn
+	readLimit    *limiter // reveal, receipt status
+	loginIP      *limiter // any login attempt from one IP
+	loginUser    *limiter // one account from one IP
+	loginAccount *limiter // one account from all IPs together
 }
 
 // New builds a Server.
@@ -47,7 +48,11 @@ func New(cfg *config.Config, st store.Store, log *slog.Logger) (*Server, error) 
 		writeLimit: newLimiter(cfg.RateLimit, max(cfg.RateLimit/3, 5)),
 		readLimit:  newLimiter(cfg.RateLimit*2, max(cfg.RateLimit/2, 10)),
 		loginIP:    newLimiter(10, 5),
-		loginUser:  newLimiter(5, 5),
+		// Per account and IP, so a stranger cannot lock someone out of
+		// sign-in from a single address; plus a looser cap per account so
+		// guessing spread across many addresses stays slow.
+		loginUser:    newLimiter(5, 5),
+		loginAccount: newLimiter(30, 30),
 	}, nil
 }
 
@@ -264,7 +269,7 @@ func (s *Server) Purge(ctx context.Context) {
 		} else if n > 0 {
 			s.log.Debug("purged expired secrets", "count", n)
 		}
-		for _, l := range []*limiter{s.writeLimit, s.readLimit, s.loginIP, s.loginUser} {
+		for _, l := range []*limiter{s.writeLimit, s.readLimit, s.loginIP, s.loginUser, s.loginAccount} {
 			l.cleanup()
 		}
 		select {

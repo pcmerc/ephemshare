@@ -78,6 +78,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless cosign signing with the workflow's OIDC identity
+    env:
+      COSIGN_IMAGE: ghcr.io/sigstore/cosign/cosign:v2.4.1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
@@ -95,7 +98,8 @@ jobs:
             type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }}
             type=raw,value=latest
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: true
@@ -105,3 +109,21 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           provenance: true
           sbom: true
+      # Sign the pushed image (by digest, so every tag is covered) with Sigstore
+      # keyless signing, then verify the signature names this workflow.
+      - name: Sign and verify the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@$DIGEST"
+          cosign() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+              -e DOCKER_CONFIG=/dockercfg -v "$HOME/.docker:/dockercfg:ro" "$COSIGN_IMAGE" "$@"
+          }
+          cosign sign --yes "$image"
+          cosign verify "$image" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" > /dev/null
+          echo "Signed $image"

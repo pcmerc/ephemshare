@@ -130,6 +130,13 @@ Every push to `main` is released automatically once CI passes: the next version 
 - **CodeQL** scans Go, JavaScript and the workflows on every PR, on `main` and weekly.
 - **Image scan:** CI scans the built image with Trivy and fails on HIGH or CRITICAL vulnerabilities that have a fix, so no PR or release ships one. The published image is also scanned weekly, with results in the Security tab.
 - **Dependency review:** a PR fails if it adds a dependency with a known HIGH or CRITICAL vulnerability.
+- **Signed images:** every published image is signed with Sigstore cosign (keyless, using the release workflow's identity). To verify one:
+
+  ```bash
+  cosign verify ghcr.io/pcmerc/ephemshare:latest \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp '^https://github.com/pcmerc/ephemshare/.github/workflows/release.yml@'
+  ```
 - **Dependabot** opens weekly update PRs for Go modules, GitHub Actions and the Docker base images. PRs with only patch or minor updates are merged automatically once every check passes; major updates wait for review. Those merges don't publish a release by themselves; they go out with the next release.
 
 ## License
