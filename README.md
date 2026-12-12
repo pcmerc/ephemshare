@@ -22,7 +22,7 @@ docker logs ephemshare   # shows the admin's one-time temporary password
 
 Put it behind HTTPS: WebCrypto only works in secure contexts (HTTPS, or `localhost`). [`deploy/docker-compose.yml`](deploy/docker-compose.yml) runs it with PostgreSQL behind Caddy, which obtains certificates automatically.
 
-From source (Go 1.26+):
+From source (Go 1.26.12+):
 
 ```bash
 make build                # bin/ephemshare
