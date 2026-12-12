@@ -125,6 +125,13 @@ make vuln       # govulncheck
 
 Every push to `main` is released automatically once CI passes: the next version is tagged and the image is published to `ghcr.io/pcmerc/ephemshare` as `X.Y.Z`, `X.Y` and `latest`. The patch number goes up by default. Put `#minor` or `#major` in the commit's first line to bump those instead; with squash merges, that is the PR title. Markers anywhere else in the message are ignored. Pushing a `vX.Y.Z` tag by hand also publishes that version.
 
+### Security checks
+
+- **CodeQL** scans Go, JavaScript and the workflows on every PR, on `main` and weekly.
+- **Image scan:** CI scans the built image with Trivy and fails on HIGH or CRITICAL vulnerabilities that have a fix, so no PR or release ships one. The published image is also scanned weekly, with results in the Security tab.
+- **Dependency review:** a PR fails if it adds a dependency with a known HIGH or CRITICAL vulnerability.
+- **Dependabot** opens weekly update PRs for Go modules, GitHub Actions and the Docker base images. PRs with only patch or minor updates are merged automatically once every check passes; major updates wait for review. Those merges don't publish a release by themselves; they go out with the next release.
+
 ## License
 
 [MIT](LICENSE)

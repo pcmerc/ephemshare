@@ -67,3 +67,37 @@ jobs:
           docker run -d --name es -p 8080:8080 -e EPHEMSHARE_DB_DRIVER=memory ephemshare:ci
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           docker exec es /usr/local/bin/ephemshare healthcheck
+      # Fails on HIGH/CRITICAL vulnerabilities that have a fix, so neither a PR
+      # nor a release ships an image with a known, fixable CVE.
+      - name: Scan the image for vulnerabilities
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.57.1
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --no-progress --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL ephemshare:ci
+
+  # Fails a PR that adds or changes a dependency with a known HIGH or CRITICAL
+  # vulnerability, using GitHub's dependency graph (what
+  # actions/dependency-review-action does, without a third-party action).
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE...$HEAD" > diff.json
+          jq -r '.[] | select(.change_type == "added") | "\(.ecosystem) \(.name) \(.version)"' diff.json
+          bad=$(jq '[.[] | select(.change_type == "added") | .vulnerabilities[]?
+            | select(.severity == "high" or .severity == "critical")] | length' diff.json)
+          if [ "$bad" -gt 0 ]; then
+            jq -r '.[] | select(.change_type == "added") | . as $d | .vulnerabilities[]?
+              | select(.severity == "high" or .severity == "critical")
+              | "\($d.name) \($d.version): \(.severity) \(.advisory_ghsa_id) \(.advisory_summary)"' diff.json
+            echo "::error::This change adds dependencies with $bad known high or critical vulnerabilities."
+            exit 1
+          fi
+          echo "No new high or critical vulnerabilities."

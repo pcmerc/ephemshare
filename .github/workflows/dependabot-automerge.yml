@@ -1,0 +1,71 @@
+name: Dependabot auto-merge
+
+# Merges Dependabot PRs that only contain patch or minor version updates once
+# every check on the PR has passed. Major updates are left for a human.
+#
+# It runs when CI or CodeQL finishes for a PR (whichever finishes last does
+# the merge). Nothing from the PR is checked out or run here. The merge uses
+# GITHUB_TOKEN, so it does not start the Release workflow: these updates ship
+# with the next release made by a human merge.
+on:
+  workflow_run:
+    workflows: [CI, CodeQL]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          repo=$GITHUB_REPOSITORY
+          bot='dependabot[bot]'
+
+          # The open Dependabot PR whose head is exactly this commit, from this repository, into main.
+          pr=$(gh api "repos/$repo/commits/$HEAD_SHA/pulls" --jq "[.[] | select(.state == \"open\"
+            and .user.login == \"$bot\" and .head.sha == \"$HEAD_SHA\"
+            and .head.repo.full_name == \"$repo\" and .base.ref == \"main\")][0].number // empty")
+          if [ -z "$pr" ]; then echo "No open Dependabot PR at $HEAD_SHA."; exit 0; fi
+
+          # Every commit on the PR must be Dependabot's own.
+          others=$(gh api "repos/$repo/pulls/$pr/commits?per_page=100" --jq "[.[] | select(.author.login != \"$bot\")] | length")
+          if [ "$others" != 0 ]; then echo "PR #$pr has commits from others; not merging."; exit 0; fi
+
+          # Dependabot lists every update in the commit message metadata.
+          types=$(gh api "repos/$repo/commits/$HEAD_SHA" --jq .commit.message \
+            | sed -n 's/^[[:space:]]*update-type:[[:space:]]*//p' | sort -u)
+          echo "PR #$pr update types: ${types:-none}"
+          if [ -z "$types" ] || echo "$types" | grep -qvE '^version-update:semver-(patch|minor)$'; then
+            echo "Not only patch/minor updates; leaving PR #$pr for review."
+            exit 0
+          fi
+
+          # Every check on the head commit must have finished and passed.
+          pending=$(gh api "repos/$repo/commits/$HEAD_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.status != "completed" or
+              (.conclusion != "success" and .conclusion != "neutral" and .conclusion != "skipped"))] | length')
+          state=$(gh api "repos/$repo/pulls/$pr" --jq .mergeable_state)
+          if [ "$pending" != 0 ] || [ "$state" != clean ]; then
+            echo "PR #$pr not ready (unfinished or failed checks: $pending, state: $state)."
+            exit 0
+          fi
+
+          # Pin the merge to the commit checked above.
+          gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=squash -f "sha=$HEAD_SHA" --jq .message

@@ -1,0 +1,46 @@
+name: Image scan
+
+# Scans the published image weekly, so CVEs disclosed after a release show up
+# in the Security tab even when nothing is merged. CI already blocks fixable
+# HIGH/CRITICAL CVEs before an image is published.
+on:
+  schedule:
+    - cron: "41 5 * * 2" # weekly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.57.1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: Pull the published image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+          docker pull "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Scan
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$TRIVY_IMAGE" image \
+            --no-progress --ignore-unfixed --severity MEDIUM,HIGH,CRITICAL \
+            --format sarif --output /out/trivy.sarif "$IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --no-progress --ignore-unfixed --severity MEDIUM,HIGH,CRITICAL "$IMAGE"
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
