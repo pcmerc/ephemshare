@@ -8,8 +8,12 @@ services:
       EPHEMSHARE_DB_DRIVER: postgres
       EPHEMSHARE_DB_DSN: postgres://ephemshare:change-me@postgres:5432/ephemshare?sslmode=disable
       EPHEMSHARE_BOOTSTRAP_ADMIN: admin
-      EPHEMSHARE_TRUSTED_PROXIES: 172.16.0.0/12
+      # Only Caddy's fixed address on the "front" network may set
+      # X-Forwarded-For; trusting a whole Docker range would let any other
+      # container on the host fake client addresses and dodge rate limits.
+      EPHEMSHARE_TRUSTED_PROXIES: 172.31.250.10
     depends_on: [postgres]
+    networks: [front, back]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -22,6 +26,7 @@ services:
       POSTGRES_PASSWORD: change-me
       POSTGRES_DB: ephemshare
     volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [back]
 
   caddy:
     image: caddy:2-alpine
@@ -29,6 +34,18 @@ services:
     ports: ["80:80", "443:443"]
     command: caddy reverse-proxy --from secrets.example.com --to ephemshare:8080
     volumes: [caddy:/data]
+    networks:
+      front:
+        ipv4_address: 172.31.250.10
+
+networks:
+  # Caddy and ephemshare. A fixed subnet so Caddy's address is known.
+  front:
+    ipam:
+      config: [{ subnet: 172.31.250.0/24 }]
+  # ephemshare and PostgreSQL only, with no route out.
+  back:
+    internal: true
 
 volumes:
   pgdata:
