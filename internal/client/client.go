@@ -142,7 +142,7 @@ func (c *Client) Send(ctx context.Context, plaintext []byte, passphrase string, 
 	if err != nil {
 		return nil, err
 	}
-	link := &e2e.Link{Base: base, ID: resp.ID, Key: key, Passphrase: passphrase != ""}
+	link := &e2e.Link{Base: base, ID: resp.ID, Key: key, Protected: passphrase != ""}
 	return &Sent{Link: link.String(), Receipt: base + "/r#" + resp.Receipt, ExpiresAt: resp.ExpiresAt}, nil
 }
 
@@ -152,7 +152,7 @@ func NeedsPassphrase(link string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return l.Passphrase, nil
+	return l.Protected, nil
 }
 
 // Get fetches (and thereby destroys) the secret behind link and decrypts it.
@@ -161,14 +161,14 @@ func (c *Client) Get(ctx context.Context, link, passphrase string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	if l.Passphrase && passphrase == "" {
+	if l.Protected && passphrase == "" {
 		return nil, ErrNeedPassphrase
 	}
 	base, err := checkBase(l.Base, c.AllowHTTP)
 	if err != nil {
 		return nil, err
 	}
-	if !l.Passphrase {
+	if !l.Protected {
 		passphrase = ""
 	}
 	keys, err := e2e.Derive(l.Key, passphrase)
@@ -187,7 +187,7 @@ func (c *Client) Get(ctx context.Context, link, passphrase string) ([]byte, erro
 // Receipt is the status of a sent secret.
 type Receipt struct {
 	Status         string     `json:"status"`
-	Passphrase     bool       `json:"passphrase"`
+	Protected      bool       `json:"passphrase"`
 	Size           int        `json:"size"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ExpiresAt      time.Time  `json:"expires_at"`

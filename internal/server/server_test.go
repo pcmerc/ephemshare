@@ -163,7 +163,7 @@ func TestEndToEndWithClient(t *testing.T) {
 		if strings.Contains(sent.Link, "#") == false || !strings.Contains(sent.Receipt, "/r#") {
 			t.Fatalf("sent = %+v", sent)
 		}
-		if r, err := c.ReceiptStatus(ctx, sent.Receipt); err != nil || r.Status != store.StatusPending || r.Passphrase != (pass != "") {
+		if r, err := c.ReceiptStatus(ctx, sent.Receipt); err != nil || r.Status != store.StatusPending || r.Protected != (pass != "") {
 			t.Fatalf("receipt = %+v, %v", r, err)
 		}
 		if pass != "" {
