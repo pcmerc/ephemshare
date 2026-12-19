@@ -43,7 +43,7 @@ jobs:
             --format sarif --output /out/trivy.sarif "$IMAGE"
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
             --no-progress --ignore-unfixed --severity MEDIUM,HIGH,CRITICAL "$IMAGE"
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
           category: trivy-image
