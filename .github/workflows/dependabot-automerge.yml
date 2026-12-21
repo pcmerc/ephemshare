@@ -71,11 +71,31 @@ jobs:
           pending=$(gh api "repos/$repo/commits/$HEAD_SHA/check-runs?per_page=100" \
             --jq '[.check_runs[] | select(.status != "completed" or
               (.conclusion != "success" and .conclusion != "neutral" and .conclusion != "skipped"))] | length')
-          state=$(gh api "repos/$repo/pulls/$pr" --jq .mergeable_state)
-          if [ "$pending" != 0 ] || [ "$state" != clean ]; then
-            echo "PR #$pr not ready (unfinished or failed checks: $pending, state: $state)."
+          if [ "$pending" != 0 ]; then
+            echo "PR #$pr not ready (unfinished or failed checks: $pending)."
             exit 0
           fi
 
-          # Pin the merge to the commit checked above.
-          gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=squash -f "sha=$HEAD_SHA" --jq .message
+          # Merge, pinned to the commit checked above. When several Dependabot
+          # PRs finish together, merging one changes main under the others:
+          # GitHub then reports their state as "unknown" while it recomputes,
+          # or refuses the merge with "Base branch was modified". Both clear
+          # on their own, so wait and try again instead of giving up.
+          for attempt in 1 2 3 4 5 6; do
+            state=$(gh api "repos/$repo/pulls/$pr" --jq .mergeable_state)
+            case "$state" in
+              clean)
+                if out=$(gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=squash -f "sha=$HEAD_SHA" --jq .message 2>&1); then
+                  echo "$out"
+                  exit 0
+                fi
+                echo "Attempt $attempt: $out"
+                case "$out" in *"Base branch was modified"*) ;; *) exit 1 ;; esac
+                ;;
+              unknown) echo "Attempt $attempt: GitHub is still computing whether PR #$pr can merge." ;;
+              *) echo "PR #$pr cannot merge (state: $state)."; exit 0 ;;
+            esac
+            sleep $((attempt * 10))
+          done
+          echo "::error::PR #$pr still could not be merged after $attempt attempts."
+          exit 1
