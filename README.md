@@ -123,7 +123,7 @@ make vuln       # govulncheck
 
 ### Releases
 
-Every push to `main` is released automatically once CI passes: the next version is tagged and the image is published to `ghcr.io/pcmerc/ephemshare` as `X.Y.Z`, `X.Y` and `latest`. The patch number goes up by default. Put `#minor` or `#major` in the commit's first line to bump those instead; with squash merges, that is the PR title. Markers anywhere else in the message are ignored. Pushing a `vX.Y.Z` tag by hand also publishes that version. Each version also gets a GitHub Release with notes from the merged PRs, the image digest, and the CLI for Linux, macOS and Windows (amd64 and arm64) with signed SHA-256 checksums; the release notes show how to verify them.
+Every push to `main` is released automatically once CI passes: the next version is tagged and the image is published to `ghcr.io/pcmerc/ephemshare` as `X.Y.Z`, `X.Y` and `latest`. The patch number goes up by default. Put `#minor` or `#major` in the commit's first line to bump those instead; with squash merges, that is the PR title. Markers anywhere else in the message are ignored. Pushing a `vX.Y.Z` tag by hand also publishes that version, after CI passes, if the commit is on `main`; `latest` moves only if it is the newest version. Each version also gets a GitHub Release with notes from the merged PRs, the image digest, and the CLI for Linux, macOS and Windows (amd64 and arm64) with signed SHA-256 checksums; the release notes show how to verify them.
 
 ### Security checks
 
@@ -138,7 +138,7 @@ Every push to `main` is released automatically once CI passes: the next version 
     --certificate-identity-regexp '^https://github.com/pcmerc/ephemshare/.github/workflows/release.yml@'
   ```
 - **Pinned tools:** the Trivy and cosign images the workflows run are pinned by digest in `.github/tools/Dockerfile`.
-- **Dependabot** opens weekly update PRs for Go modules, GitHub Actions, the Docker base images and those tool images. PRs with only patch or minor updates, made and signed by Dependabot, are merged automatically once every check passes; major updates wait for review. Those merges don't publish a release by themselves; they go out with the next release.
+- **Dependabot** opens weekly update PRs for Go modules, GitHub Actions, the Docker base images and those tool images, once a new version has been public for 7 days (security updates are not delayed). Updates made and signed by Dependabot are merged automatically once every check passes if they are patch or minor Go module updates, or patch updates to Docker images. GitHub Actions updates and anything larger wait for review. Those merges don't publish a release by themselves; they go out with the next release.
 
 ## License
 

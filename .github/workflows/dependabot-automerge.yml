@@ -4,7 +4,8 @@ name: Dependabot auto-merge
 # every check on the PR has passed. Docker image updates (the Go toolchain,
 # the base images and the Trivy/cosign tool images) are merged only for patch
 # versions: for Go, a "minor" bump such as 1.26 to 1.27 is a new Go release.
-# Everything else is left for a human.
+# GitHub Actions updates are never merged here: they run with the release
+# credentials. Everything else is left for a human.
 #
 # It runs when CI or CodeQL finishes for a PR (whichever finishes last does
 # the merge). Nothing from the PR is checked out or run here. The merge uses
@@ -60,7 +61,14 @@ jobs:
           types=$(gh api "repos/$repo/commits/$HEAD_SHA" --jq .commit.message \
             | sed -n 's/^[[:space:]]*update-type:[[:space:]]*//p' | sort -u)
           allowed='patch|minor'
-          case "$ref" in dependabot/docker/*) allowed='patch' ;; esac
+          case "$ref" in
+            dependabot/docker/*) allowed='patch' ;;
+            dependabot/github_actions/*)
+              # Actions run in the release jobs with registry and signing
+              # credentials, so every update gets a human review.
+              echo "PR #$pr updates GitHub Actions; leaving it for review."
+              exit 0 ;;
+          esac
           echo "PR #$pr ($ref) update types: ${types:-none}; auto-merge allows: $allowed"
           if [ -z "$types" ] || echo "$types" | grep -qvE "^version-update:semver-($allowed)\$"; then
             echo "Not only $allowed updates; leaving PR #$pr for review."
