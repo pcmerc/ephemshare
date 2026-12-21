@@ -1,20 +1,27 @@
 # Keeps SHA-pinned actions, Go modules and Docker base images up to date.
+# Version updates wait out a 7-day cooldown after a release is published, so
+# a compromised release is usually caught and pulled before it is proposed
+# here. Security updates are not delayed.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       actions: { patterns: ["*"] }
   - package-ecosystem: gomod
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       go: { patterns: ["*"] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
   # Trivy and cosign images the workflows run (.github/tools/Dockerfile).
   - package-ecosystem: docker
     directory: /.github/tools
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
